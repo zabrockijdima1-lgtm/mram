@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>CourierGO — Кур'єрський додаток</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet" />
+    <style>
+        /* ===== RESET & BASE ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0c0f14;
+            --bg-secondary: #141a20;
+            --bg-card: #1c242d;
+            --bg-card-hover: #26313d;
+            --bg-input: #1f2937;
+            --text-primary: #f0f4fa;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent: #f97316;
+            --accent-glow: rgba(249, 115, 22, 0.25);
+            --accent-gradient: linear-gradient(135deg, #f97316, #fb923c);
+            --green: #22c55e;
+            --green-glow: rgba(34, 197, 94, 0.2);
+            --red: #ef4444;
+            --blue: #3b82f6;
+            --border: #2a3645;
+            --shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            --radius: 20px;
+            --radius-sm: 12px;
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        html,
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100%;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* ===== SCROLLBAR ===== */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--accent);
+            border-radius: 10px;
+        }
+
+        /* ===== APP SHELL ===== */
+        #app {
+            display: flex;
+            height: 100vh;
+            max-width: 480px;
+            margin: 0 auto;
+            position: relative;
+            background: var(--bg-primary);
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(0, 0, 0, 0.8);
+        }
+
+        /* ===== PAGES ===== */
+        .page {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            padding: 20px 16px 80px;
+            overflow-y: auto;
+            animation: fadeSlide 0.35s ease;
+        }
+
+        .page.active {
+            display: flex;
+        }
+
+        @keyframes fadeSlide {
+            0% {
+                opacity: 0;
+                transform: translateY(12px);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ===== HEADER ===== */
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 20px;
+            flex-shrink: 0;
+        }
+
+        .page-header h1 {
+            font-size: 22px;
+            font-weight: 800;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
+        .page-header .badge {
+            background: var(--accent-glow);
+            color: var(--accent);
+            padding: 4px 14px;
+            border-radius: 40px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+            border: 1px solid rgba(249, 115, 22, 0.2);
+        }
+
+        /* ===== STATUS BAR (online/offline) ===== */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            background: var(--bg-card);
+            border-radius: var(--radius-sm);
+            margin-bottom: 18px;
+            flex-shrink: 0;
+            border: 1px solid var(--border);
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 12px var(--green-glow);
+            transition: var(--transition);
+        }
+
+        .status-dot.offline {
+            background: var(--red);
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
+        }
+
+        .status-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .status-label strong {
+            color: var(--text-primary);
+        }
+
+        .status-toggle {
+            margin-left: auto;
+            background: var(--bg-input);
+            border: none;
+            color: var(--text-secondary);
+            padding: 6px 16px;
+            border-radius: 40px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+        }
+
+        .status-toggle:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-primary);
+        }
+        .status-toggle.online {
+            background: var(--green-glow);
+            color: var(--green);
+        }
+
+        /* ===== CARDS ===== */
+        .card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            transition: var(--transition);
+            margin-bottom: 14px;
+        }
+
+        .card:hover {
+            border-color: rgba(249, 115, 22, 0.3);
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        /* ===== ORDER CARD ===== */
+        .order-card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 18px;
+            border: 1px solid var(--border);
+            margin-bottom: 12px;
+            transition: var(--transition);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .order-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--accent-gradient);
+            border-radius: 0 4px 4px 0;
+        }
+
+        .order-card:hover {
+            border-color: rgba(249, 115, 22, 0.4);
+            transform: translateX(4px);
+        }
+
+        .order-card .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 6px;
+        }
+
+        .order-card .restaurant {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .order-card .price {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--accent);
+        }
+
+        .order-card .address {
+            font-size: 13px;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .order-card .address svg {
+            width: 14px;
+            height: 14px;
+            fill: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .order-card .actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 40px;
+            font-weight: 700;
+            font-size: 14px;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+            flex: 1;
+            text-align: center;
+        }
+
+        .btn-primary {
+            background: var(--accent-gradient);
+            color: #fff;
+            box-shadow: 0 4px 20px var(--accent-glow);
+        }
+
+        .btn-primary:hover {
+            transform: scale(1.02);
+            box-shadow: 0 6px 28px var(--accent-glow);
+        }
+
+        .btn-primary:active {
+            transform: scale(0.97);
+        }
+
+        .btn-secondary {
+            background: var(--bg-input);
+            color: var(--text-secondary);
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-card-hover);
+            color: var(--text-primary);
+        }
+
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--red);
+        }
+
+        .btn-danger:hover {
+            background: rgba(239, 68, 68, 0.25);
+        }
+
+        .btn-success {
+            background: var(--green-glow);
+            color: var(--green);
+        }
+
+        .btn-success:hover {
+            background: rgba(34, 197, 94, 0.3);
+        }
+
+        .btn-sm {
+            padding: 6px 16px;
+            font-size: 12px;
+            flex: 0 1 auto;
+        }
+
+        /* ===== EMPTY STATE ===== */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 50px 20px;
+            text-align: center;
+            color: var(--text-secondary);
+        }
+
+        .empty-state .icon {
+            font-size: 56px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+
+        .empty-state h3 {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+
+        .empty-state p {
+            font-size: 14px;
+            max-width: 260px;
+        }
+
+        /* ===== PROFILE ===== */
+        .profile-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--accent-gradient);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            font-weight: 800;
+            color: #fff;
+            margin: 0 auto 12px;
+            box-shadow: 0 8px 30px var(--accent-glow);
+        }
+
+        .profile-name {
+            text-align: center;
+            font-size: 22px;
+            font-weight: 700;
+        }
+
+        .profile-sub {
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 14px;
+            margin-bottom: 18px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin: 16px 0;
+        }
+
+        .stat-item {
+            background: var(--bg-secondary);
+            border-radius: var(--radius-sm);
+            padding: 14px 8px;
+            text-align: center;
+            border: 1px solid var(--border);
+        }
+
+        .stat-item .num {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .stat-item .label {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .profile-menu {
+            margin-top: 10px;
+        }
+
+        .profile-menu .item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 16px;
+            background: var(--bg-secondary);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            margin-bottom: 8px;
+            transition: var(--transition);
+            cursor: pointer;
+        }
+
+        .profile-menu .item:hover {
+            border-color: rgba(249, 115, 22, 0.3);
+            background: var(--bg-card-hover);
+        }
+
+        .profile-menu .item .icon {
+            font-size: 20px;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-card);
+            border-radius: 10px;
+        }
+
+        .profile-menu .item .text {
+            flex: 1;
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        .profile-menu .item .arrow {
+            color: var(--text-muted);
+            font-size: 18px;
+        }
+
+        /* ===== MAP (admin) ===== */
+        #map {
+            height: 280px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border);
+            overflow: hidden;
+            margin-bottom: 14px;
+            background: var(--bg-secondary);
+        }
+
+        .leaflet-control-zoom {
+            border: none !important;
+        }
+        .leaflet-control-zoom a {
+            background: var(--bg-card) !important;
+            color: var(--text-primary) !important;
+            border-color: var(--border) !important;
+        }
+        .leaflet-control-zoom a:hover {
+            background: var(--bg-card-hover) !important;
+        }
+        .leaflet-popup-content-wrapper {
+            background: var(--bg-card) !important;
+            color: var(--text-primary) !important;
+            border-radius: var(--radius-sm) !important;
+            border: 1px solid var(--border);
+        }
+        .leaflet-popup-tip {
+            background: var(--bg-card) !important;
+        }
+
+        /* ===== NOTIFICATION ===== */
+        .notification-item {
+            display: flex;
+            gap: 14px;
+            padding: 14px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .notification-item:last-child {
+            border-bottom: none;
+        }
+
+        .notification-item .n-icon {
+            font-size: 22px;
+            width: 42px;
+            height: 42px;
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .notification-item .n-content {
+            flex: 1;
+        }
+
+        .notification-item .n-title {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .notification-item .n-desc {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .notification-item .n-time {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        /* ===== BOTTOM NAV ===== */
+        .bottom-nav {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border);
+            padding: 8px 0 env(safe-area-inset-bottom, 8px);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            z-index: 100;
+        }
+
+        .bottom-nav .tab {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            padding: 6px 0;
+            border: none;
+            background: none;
+            color: var(--text-muted);
+            font-size: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+            position: relative;
+        }
+
+        .bottom-nav .tab .tab-icon {
+            font-size: 24px;
+            transition: var(--transition);
+        }
+
+        .bottom-nav .tab.active {
+            color: var(--accent);
+        }
+
+        .bottom-nav .tab.active .tab-icon {
+            transform: translateY(-2px);
+        }
+
+        .bottom-nav .tab .badge-dot {
+            position: absolute;
+            top: 4px;
+            right: 50%;
+            transform: translateX(calc(50% + 18px));
+            width: 8px;
+            height: 8px;
+            background: var(--red);
+            border-radius: 50%;
+            border: 2px solid var(--bg-secondary);
+        }
+
+        /* ===== ADMIN SWITCH ===== */
+        .admin-toggle-wrap {
+            display: flex;
+            gap: 8px;
+            background: var(--bg-secondary);
+            border-radius: 40px;
+            padding: 4px;
+            border: 1px solid var(--border);
+            margin-bottom: 16px;
+            flex-shrink: 0;
+        }
+
+        .admin-toggle-wrap button {
+            flex: 1;
+            padding: 8px 12px;
+            border: none;
+            border-radius: 30px;
+            background: transparent;
+            color: var(--text-secondary);
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+            transition: var(--transition);
+            font-family: inherit;
+        }
+
+        .admin-toggle-wrap button.active {
+            background: var(--accent);
+            color: #fff;
+            box-shadow: 0 4px 16px var(--accent-glow);
+        }
+
+        .admin-toggle-wrap button:hover:not(.active) {
+            color: var(--text-primary);
+        }
+
+        /* ===== COURIER LOCATION CARD (admin) ===== */
+        .location-card {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 16px;
+            background: var(--bg-secondary);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            margin-bottom: 10px;
+        }
+
+        .location-card .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--green);
+            animation: pulse-dot 1.8s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.6;
+                transform: scale(1.3);
+            }
+        }
+
+        .location-card .info {
+            flex: 1;
+        }
+        .location-card .info .name {
+            font-weight: 600;
+        }
+        .location-card .info .coord {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+        .location-card .status-tag {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 40px;
+            background: var(--green-glow);
+            color: var(--green);
+        }
+
+        /* ===== RESPONSIVE ===== */
+        @media (min-width: 481px) {
+            #app {
+                border-radius: 24px;
+                margin-top: 20px;
+                height: calc(100vh - 40px);
+                max-height: 900px;
+            }
+            body {
+                background: #080b0e;
+            }
+        }
+
+        /* ===== MISC ===== */
+        .text-accent {
+            color: var(--accent);
+        }
+        .text-green {
+            color: var(--green);
+        }
+        .text-red {
+            color: var(--red);
+        }
+        .mt-8 {
+            margin-top: 8px;
+        }
+        .mt-12 {
+            margin-top: 12px;
+        }
+        .mb-8 {
+            margin-bottom: 8px;
+        }
+        .flex {
+            display: flex;
+        }
+        .flex-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .gap-8 {
+            gap: 8px;
+        }
+        .gap-12 {
+            gap: 12px;
+        }
+
+        /* ===== LOADING SHIMMER ===== */
+        .shimmer {
+            background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card-hover) 50%, var(--bg-card) 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+            border-radius: 8px;
+        }
+
+        @keyframes shimmer {
+            0% {
+                background-position: -200% 0;
+            }
+            100% {
+                background-position: 200% 0;
+            }
+        }
+
+        /* ===== TOAST ===== */
+        .toast {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            padding: 14px 24px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+            font-weight: 600;
+            font-size: 14px;
+            opacity: 0;
+            transition: all 0.4s ease;
+            z-index: 999;
+            pointer-events: none;
+            max-width: 90%;
+            text-align: center;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .toast.success {
+            border-color: var(--green);
+        }
+        .toast.error {
+            border-color: var(--red);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===== TOAST ===== -->
+    <div id="toast" class="toast"></div>
+
+    <!-- ===== APP ===== -->
+    <div id="app">
+
+        <!-- ========== PAGE: ЗАМОВЛЕННЯ ========== -->
+        <div id="page-orders" class="page active">
+            <div class="page-header">
+                <h1>📦 CourierGO</h1>
+                <span class="badge">● Активний</span>
+            </div>
+
+            <!-- Status Bar -->
+            <div class="status-bar">
+                <span class="status-dot" id="statusDot"></span>
+                <span class="status-label">Статус: <strong id="statusText">На зв'язку</strong></span>
+                <button class="status-toggle" id="statusToggle">Онлайн</button>
+            </div>
+
+            <!-- Admin/Courier toggle -->
+            <div class="admin-toggle-wrap">
+                <button class="active" data-role="courier">👤 Кур'єр</button>
+                <button data-role="admin">📊 Адмін</button>
+            </div>
+
+            <!-- Orders List -->
+            <div id="ordersContainer">
+                <!-- Dynamic -->
+            </div>
+        </div>
+
+        <!-- ========== PAGE: СПОВІЩЕННЯ ========== -->
+        <div id="page-notifications" class="page">
+            <div class="page-header">
+                <h1>🔔 Сповіщення</h1>
+                <span class="badge" id="notifCount">0</span>
+            </div>
+            <div id="notificationsList">
+                <!-- Dynamic -->
+            </div>
+        </div>
+
+        <!-- ========== PAGE: ПРОФІЛЬ ========== -->
+        <div id="page-profile" class="page">
+            <div class="page-header">
+                <h1>👤 Профіль</h1>
+            </div>
+
+            <div class="profile-avatar">Д</div>
+            <div class="profile-name">Дмитро 807</div>
+            <div class="profile-sub">📍 Місцезнаходження: <span id="profileLocation">Київ, Україна</span></div>
+
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <div class="num" id="statOrders">0</div>
+                    <div class="label">Доставлено</div>
+                </div>
+                <div class="stat-item">
+                    <div class="num" id="statRating">5.0</div>
+                    <div class="label">Рейтинг</div>
+                </div>
+                <div class="stat-item">
+                    <div class="num" id="statEarnings">0</div>
+                    <div class="label">Зароблено (грн)</div>
+                </div>
+            </div>
+
+            <div class="profile-menu">
+                <div class="item" id="goToArchive">
+                    <span class="icon">📂</span>
+                    <span class="text">Архів замовлень</span>
+                    <span class="arrow">›</span>
+                </div>
+                <div class="item" id="goToStats">
+                    <span class="icon">📊</span>
+                    <span class="text">Детальна статистика</span>
+                    <span class="arrow">›</span>
+                </div>
+                <div class="item" id="logoutBtn">
+                    <span class="icon">🚪</span>
+                    <span class="text" style="color: var(--red);">Вийти</span>
+                    <span class="arrow">›</span>
+                </div>
+                <div class="item" style="cursor:default; opacity:0.7;">
+                    <span class="icon">ℹ️</span>
+                    <span class="text">Відомості про додаток v2.0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========== PAGE: АДМІН (прихована) ========== -->
+        <div id="page-admin" class="page">
+            <div class="page-header">
+                <h1>📊 Адмін-панель</h1>
+                <span class="badge">● Live</span>
+            </div>
+
+            <div class="admin-toggle-wrap">
+                <button data-role="courier">👤 Кур'єр</button>
+                <button class="active" data-role="admin">📊 Адмін</button>
+            </div>
+
+            <!-- Map -->
+            <div id="map"></div>
+
+            <!-- Courier location card -->
+            <div class="location-card">
+                <span class="dot"></span>
+                <div class="info">
+                    <div class="name">🚴 Дмитро 807</div>
+                    <div class="coord" id="adminCoords">Широта: 50.4501, Довгота: 30.5234</div>
+                </div>
+                <span class="status-tag">У дорозі</span>
+            </div>
+
+            <!-- Admin orders quick view -->
+            <div class="card">
+                <div class="card-title">📋 Активні замовлення (всі)</div>
+                <div id="adminOrderList">
+                    <!-- Dynamic -->
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== BOTTOM NAV ===== -->
+        <div class="bottom-nav">
+            <button class="tab active" data-page="page-orders">
+                <span class="tab-icon">📦</span>
+                <span>Замовлення</span>
+            </button>
+            <button class="tab" data-page="page-notifications">
+                <span class="tab-icon">🔔</span>
+                <span>Сповіщення</span>
+                <span class="badge-dot" id="notifDot" style="display:none;"></span>
+            </button>
+            <button class="tab" data-page="page-profile">
+                <span class="tab-icon">👤</span>
+                <span>Профіль</span>
+            </button>
+        </div>
+
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- ===== JAVASCRIPT ===== -->
+    <script>
+        (function() {
+            'use strict';
+
+            // ============================================
+            //  DATA
+            // ============================================
+            let state = {
+                role: 'courier', // 'courier' | 'admin'
+                online: true,
+                orders: [],
+                notifications: [],
+                completedOrders: 0,
+                earnings: 0,
+                rating: 5.0,
+                location: { lat: 50.4501, lng: 30.5234 },
+                adminLocation: { lat: 50.4501, lng: 30.5234 },
+                // For demo, we'll simulate moving
+                moveInterval: null,
+                orderCounter: 0,
+            };
+
+            // ============================================
+            //  DOM REFS
+            // ============================================
+            const $ = (s) => document.querySelector(s);
+            const $$ = (s) => document.querySelectorAll(s);
+
+            const pages = {
+                orders: $('#page-orders'),
+                notifications: $('#page-notifications'),
+                profile: $('#page-profile'),
+                admin: $('#page-admin'),
+            };
+
+            const tabs = $$('.bottom-nav .tab');
+            const ordersContainer = $('#ordersContainer');
+            const notificationsList = $('#notificationsList');
+            const adminOrderList = $('#adminOrderList');
+
+            const statusDot = $('#statusDot');
+            const statusText = $('#statusText');
+            const statusToggle = $('#statusToggle');
+
+            const statOrders = $('#statOrders');
+            const statRating = $('#statRating');
+            const statEarnings = $('#statEarnings');
+            const profileLocation = $('#profileLocation');
+            const notifCount = $('#notifCount');
+            const notifDot = $('#notifDot');
+
+            const adminCoords = $('#adminCoords');
+            const toast = $('#toast');
+
+            let mapInstance = null;
+            let markerInstance = null;
+            let mapInitialized = false;
+
+            // ============================================
+            //  HELPERS
+            // ============================================
+            function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+            function pick(arr) { return arr[rand(0, arr.length - 1)]; }
+
+            function formatTime(d) {
+                return d.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+            }
+
+            function showToast(msg, type = '') {
+                toast.textContent = msg;
+                toast.className = 'toast ' + type;
+                requestAnimationFrame(() => {
+                    toast.classList.add('show');
+                });
+                clearTimeout(toast._hide);
+                toast._hide = setTimeout(() => toast.classList.remove('show'), 2600);
+            }
+
+            // ============================================
+            //  NOTIFICATIONS
+            // ============================================
+            function addNotification(title, desc) {
+                state.notifications.unshift({
+                    id: Date.now(),
+                    title,
+                    desc,
+                    time: new Date(),
+                });
+                if (state.notifications.length > 50) state.notifications.length = 50;
+                renderNotifications();
+                updateNotifBadge();
+                if (state.role === 'courier') {
+                    showToast('🔔 ' + title, 'success');
+                }
+            }
+
+            function updateNotifBadge() {
+                const unread = state.notifications.filter(n => !n.read).length;
+                notifCount.textContent = unread;
+                notifDot.style.display = unread > 0 ? 'block' : 'none';
+            }
+
+            function renderNotifications() {
+                if (!notificationsList) return;
+                if (state.notifications.length === 0) {
+                    notificationsList.innerHTML = `
+                        <div class="empty-state" style="padding:40px 0;">
+                            <div class="icon">🔕</div>
+                            <h3>Немає сповіщень</h3>
+                            <p>Тут будуть з'являтися сповіщення про замовлення</p>
+                        </div>
+                    `;
+                    return;
+                }
+                notificationsList.innerHTML = state.notifications.map(n => `
+                    <div class="notification-item">
+                        <div class="n-icon">📬</div>
+                        <div class="n-content">
+                            <div class="n-title">${n.title}</div>
+                            <div class="n-desc">${n.desc}</div>
+                            <div class="n-time">${formatTime(n.time)}</div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // ============================================
+            //  ORDERS
+            // ============================================
+            const restaurantNames = ['Сушия', 'Піца Львів', 'Бургер Кінг', 'Китайська Стіна', 'Гриль Хата', 'Кав'ярня №1',
+                'Фуд Хол', 'Остання Барикада'
+            ];
+            const dishes = ['Сет №1', 'Комбо', 'Філадельфія', 'Пепероні', 'Чізбургер', 'Рис з куркою', 'Лазанья', 'Том Ям'];
+
+            function generateOrder() {
+                const price = rand(120, 450);
+                const restaurant = pick(restaurantNames);
+                const dish = pick(dishes);
+                const id = ++state.orderCounter;
+                return {
+                    id,
+                    restaurant,
+                    dish,
+                    price,
+                    address: `вул. ${pick(['Шевченка','Франка','Лесі Українки','Саксаганського','Хрещатик'])} ${rand(1,120)}`,
+                    status: 'new', // new | accepted | delivered
+                    createdAt: new Date(),
+                };
+            }
+
+            function renderOrders() {
+                const active = state.orders.filter(o => o.status !== 'delivered');
+                if (active.length === 0) {
+                    ordersContainer.innerHTML = `
+                        <div class="empty-state">
+                            <div class="icon">🛵</div>
+                            <h3>Замовлень поки немає</h3>
+                            <p>Нові замовлення з'являться тут автоматично</p>
+                        </div>
+                    `;
+                    return;
+                }
+                ordersContainer.innerHTML = active.map(o => `
+                    <div class="order-card" data-id="${o.id}">
+                        <div class="top">
+                            <span class="restaurant">${o.restaurant}</span>
+                            <span class="price">${o.price} ₴</span>
+                        </div>
+                        <div class="address">
+                            <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                            ${o.address}
+                        </div>
+                        <div style="font-size:13px;color:var(--text-muted);margin-top:4px;">
+                            🍣 ${o.dish} · ${formatTime(o.createdAt)}
+                        </div>
+                        ${o.status === 'new' ? `
+                        <div class="actions">
+                            <button class="btn btn-primary btn-sm accept-order" data-id="${o.id}">✅ Прийняти</button>
+                            <button class="btn btn-secondary btn-sm reject-order" data-id="${o.id}">❌ Відхилити</button>
+                        </div>
+                        ` : o.status === 'accepted' ? `
+                        <div class="actions">
+                            <button class="btn btn-success btn-sm deliver-order" data-id="${o.id}">🚀 Доставив</button>
+                        </div>
+                        ` : ''}
+                    </div>
+                `).join('');
+
+                // Event listeners
+                document.querySelectorAll('.accept-order').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const id = parseInt(btn.dataset.id);
+                        acceptOrder(id);
+                    });
+                });
+                document.querySelectorAll('.reject-order').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const id = parseInt(btn.dataset.id);
+                        rejectOrder(id);
+                    });
+                });
+                document.querySelectorAll('.deliver-order').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        const id = parseInt(btn.dataset.id);
+                        deliverOrder(id);
+                    });
+                });
+            }
+
+            function acceptOrder(id) {
+                const order = state.orders.find(o => o.id === id);
+                if (!order) return;
+                order.status = 'accepted';
+                addNotification('✅ Замовлення прийнято', `${order.restaurant} — ${order.dish}`);
+                renderOrders();
+                updateAdminOrders();
+                updateStats();
+                showToast('✅ Замовлення прийнято!', 'success');
+            }
+
+            function rejectOrder(id) {
+                const order = state.orders.find(o => o.id === id);
+                if (!order) return;
+                order.status = 'delivered'; // hide
+                addNotification('❌ Замовлення відхилено', `${order.restaurant} — ${order.dish}`);
+                renderOrders();
+                updateAdminOrders();
+                showToast('❌ Відхилено', 'error');
+            }
+
+            function deliverOrder(id) {
+                const order = state.orders.find(o => o.id === id);
+                if (!order) return;
+                order.status = 'delivered';
+                state.completedOrders++;
+                state.earnings += order.price;
+                state.rating = Math.min(5.0, state.rating + 0.02);
+                addNotification('🎉 Доставлено!', `${order.restaurant} — ${order.dish} (+${order.price} ₴)`);
+                renderOrders();
+                updateAdminOrders();
+                updateStats();
+                showToast(`🎉 Доставлено! +${order.price} ₴`, 'success');
+                // Spawn new order after a delay
+                setTimeout(() => spawnOrder(), 3000 + rand(0, 4000));
+            }
+
+            function spawnOrder() {
+                if (!state.online) return;
+                const order = generateOrder();
+                state.orders.push(order);
+                addNotification('🆕 Нове замовлення!', `${order.restaurant} — ${order.dish} (${order.price} ₴)`);
+                renderOrders();
+                updateAdminOrders();
+                if (state.role === 'courier') {
+                    showToast(`📦 Нове замовлення від ${order.restaurant}!`, 'success');
+                }
+            }
+
+            // ============================================
+            //  ADMIN ORDERS (mini)
+            // ============================================
+            function updateAdminOrders() {
+                if (!adminOrderList) return;
+                const active = state.orders.filter(o => o.status !== 'delivered');
+                if (active.length === 0) {
+                    adminOrderList.innerHTML = `<div style="color:var(--text-muted);font-size:14px;padding:8px 0;">Немає активних</div>`;
+                    return;
+                }
+                adminOrderList.innerHTML = active.map(o => `
+                    <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px;">
+                        <span>${o.restaurant} · ${o.dish}</span>
+                        <span style="color:var(--accent);font-weight:700;">${o.price} ₴</span>
+                    </div>
+                `).join('');
+            }
+
+            // ============================================
+            //  STATS
+            // ============================================
+            function updateStats() {
+                statOrders.textContent = state.completedOrders;
+                statRating.textContent = state.rating.toFixed(1);
+                statEarnings.textContent = state.earnings;
+                profileLocation.textContent = `Київ, Україна (${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)})`;
+            }
+
+            // ============================================
+            //  LOCATION SIMULATION
+            // ============================================
+            function startLocationSimulation() {
+                if (state.moveInterval) clearInterval(state.moveInterval);
+                state.moveInterval = setInterval(() => {
+                    // Random walk
+                    const delta = 0.0005;
+                    state.location.lat += (Math.random() - 0.5) * delta * 2;
+                    state.location.lng += (Math.random() - 0.5) * delta * 2;
+                    // Clamp
+                    state.location.lat = Math.max(50.40, Math.min(50.50, state.location.lat));
+                    state.location.lng = Math.max(30.45, Math.min(30.60, state.location.lng));
+
+                    // Update admin map marker
+                    if (mapInstance && markerInstance) {
+                        const newPos = [state.location.lat, state.location.lng];
+                        markerInstance.setLatLng(newPos);
+                        // Update popup
+                        markerInstance.setPopupContent(`
+                            <strong>🚴 Дмитро 807</strong><br>
+                            📍 ${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}<br>
+                            🟢 У дорозі
+                        `);
+                        if (state.role === 'admin') {
+                            mapInstance.setView(newPos, 15);
+                        }
+                    }
+
+                    // Update admin coords display
+                    if (adminCoords) {
+                        adminCoords.textContent =
+                            `Широта: ${state.location.lat.toFixed(4)}, Довгота: ${state.location.lng.toFixed(4)}`;
+                    }
+
+                    // Update profile location
+                    if (profileLocation) {
+                        profileLocation.textContent =
+                        `Київ, Україна (${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)})`;
+                    }
+                }, 3000);
+            }
+
+            // ============================================
+            //  MAP (Leaflet)
+            // ============================================
+            function initMap() {
+                if (mapInitialized) return;
+                const mapContainer = document.getElementById('map');
+                if (!mapContainer) return;
+
+                mapInstance = L.map('map', {
+                    center: [state.location.lat, state.location.lng],
+                    zoom: 15,
+                    zoomControl: true,
+                });
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap',
+                    maxZoom: 19,
+                }).addTo(mapInstance);
+
+                const icon = L.divIcon({
+                    html: `<div style="background:var(--accent);width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 24px rgba(249,115,22,0.6);"></div>`,
+                    className: '',
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10],
+                });
+
+                markerInstance = L.marker([state.location.lat, state.location.lng], { icon })
+                    .addTo(mapInstance)
+                    .bindPopup(`
+                        <strong>🚴 Дмитро 807</strong><br>
+                        📍 ${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}<br>
+                        🟢 У дорозі
+                    `);
+
+                mapInitialized = true;
+                // Delay resize to fix rendering
+                setTimeout(() => mapInstance && mapInstance.invalidateSize(), 300);
+            }
+
+            // ============================================
+            //  NAVIGATION
+            // ============================================
+            function navigateTo(pageId) {
+                Object.values(pages).forEach(p => p.classList.remove('active'));
+                const target = document.getElementById(pageId);
+                if (target) target.classList.add('active');
+
+                // Update tabs
+                tabs.forEach(tab => {
+                    tab.classList.toggle('active', tab.dataset.page === pageId);
+                });
+
+                // If admin page, init map
+                if (pageId === 'page-admin') {
+                    setTimeout(() => {
+                        if (!mapInitialized) initMap();
+                        else if (mapInstance) mapInstance.invalidateSize();
+                    }, 100);
+                }
+
+                // Update role toggle highlights
+                const role = state.role;
+                document.querySelectorAll('.admin-toggle-wrap button').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.role === role);
+                });
+
+                // Show/hide admin page based on role
+                if (pageId === 'page-admin' && state.role === 'courier') {
+                    // If courier tries to see admin, redirect to orders
+                    navigateTo('page-orders');
+                    showToast('🔒 Перейдіть у режим Адміна', 'error');
+                    return;
+                }
+            }
+
+            // ============================================
+            //  ROLE SWITCH
+            // ============================================
+            function setRole(role) {
+                state.role = role;
+                document.querySelectorAll('.admin-toggle-wrap button').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.role === role);
+                });
+                if (role === 'admin') {
+                    // Show admin page
+                    navigateTo('page-admin');
+                    setTimeout(() => {
+                        if (!mapInitialized) initMap();
+                        else if (mapInstance) mapInstance.invalidateSize();
+                    }, 150);
+                    showToast('📊 Переключено в режим Адміна', 'success');
+                } else {
+                    navigateTo('page-orders');
+                    showToast('👤 Переключено в режим Кур\'єра', 'success');
+                }
+            }
+
+            // ============================================
+            //  STATUS TOGGLE (online/offline)
+            // ============================================
+            function toggleStatus() {
+                state.online = !state.online;
+                updateStatusUI();
+                if (state.online) {
+                    startLocationSimulation();
+                    showToast('🟢 Ви онлайн', 'success');
+                    // Spawn a test order
+                    setTimeout(() => spawnOrder(), 1000);
+                } else {
+                    if (state.moveInterval) {
+                        clearInterval(state.moveInterval);
+                        state.moveInterval = null;
+                    }
+                    showToast('🔴 Ви офлайн', 'error');
+                }
+            }
+
+            function updateStatusUI() {
+                if (state.online) {
+                    statusDot.className = 'status-dot';
+                    statusText.textContent = 'На зв\'язку';
+                    statusToggle.textContent = 'Онлайн';
+                    statusToggle.className = 'status-toggle online';
+                } else {
+                    statusDot.className = 'status-dot offline';
+                    statusText.textContent = 'Офлайн';
+                    statusToggle.textContent = 'Офлайн';
+                    statusToggle.className = 'status-toggle';
+                }
+            }
+
+            // ============================================
+            //  LOGOUT
+            // ============================================
+            function logout() {
+                if (state.moveInterval) {
+                    clearInterval(state.moveInterval);
+                    state.moveInterval = null;
+                }
+                state.online = false;
+                updateStatusUI();
+                showToast('👋 Ви вийшли', 'error');
+                // Reset some state
+                state.orders = [];
+                state.notifications = [];
+                state.completedOrders = 0;
+                state.earnings = 0;
+                renderOrders();
+                renderNotifications();
+                updateStats();
+                updateAdminOrders();
+                updateNotifBadge();
+                setTimeout(() => {
+                    state.online = true;
+                    updateStatusUI();
+                    startLocationSimulation();
+                    spawnOrder();
+                    showToast('🟢 Автоматичний вхід', 'success');
+                }, 2000);
+            }
+
+            // ============================================
+            //  INIT
+            // ============================================
+            function init() {
+                // Set initial online
+                state.online = true;
+                updateStatusUI();
+                startLocationSimulation();
+
+                // Spawn initial orders
+                for (let i = 0; i < 2; i++) {
+                    setTimeout(() => spawnOrder(), 500 + i * 1200);
+                }
+
+                // Spawn notifications
+                setTimeout(() => {
+                    addNotification('👋 Ласкаво просимо!', 'Додаток CourierGO готовий до роботи');
+                }, 400);
+                setTimeout(() => {
+                    addNotification('💡 Порада', 'Приймайте замовлення та заробляйте більше!');
+                }, 2000);
+
+                renderOrders();
+                renderNotifications();
+                updateStats();
+                updateAdminOrders();
+                updateNotifBadge();
+
+                // ---- EVENTS ----
+
+                // Tab navigation
+                tabs.forEach(tab => {
+                    tab.addEventListener('click', () => {
+                        const pageId = tab.dataset.page;
+                        if (pageId === 'page-admin' && state.role === 'courier') {
+                            showToast('🔒 Увімкніть режим Адміна', 'error');
+                            return;
+                        }
+                        navigateTo(pageId);
+                    });
+                });
+
+                // Role toggle (both groups)
+                document.querySelectorAll('.admin-toggle-wrap button').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const role = btn.dataset.role;
+                        if (role === state.role) return;
+                        setRole(role);
+                    });
+                });
+
+                // Status toggle
+                statusToggle.addEventListener('click', toggleStatus);
+
+                // Profile actions
+                $('#goToArchive')?.addEventListener('click', () => {
+                    showToast(`📂 Архів: ${state.completedOrders} доставлених замовлень`, 'success');
+                });
+                $('#goToStats')?.addEventListener('click', () => {
+                    showToast(`📊 Статистика: ${state.completedOrders} замовлень, ${state.earnings} ₴, рейтинг ${state.rating.toFixed(1)}`,
+                        'success');
+                });
+                $('#logoutBtn')?.addEventListener('click', logout);
+
+                // Background simulation: spawn orders periodically
+                setInterval(() => {
+                    if (state.online && state.role === 'courier') {
+                        // Spawn random order if less than 4 active
+                        const active = state.orders.filter(o => o.status !== 'delivered').length;
+                        if (active < 4 && Math.random() > 0.6) {
+                            spawnOrder();
+                        }
+                    }
+                }, 12000);
+
+                // Handle resize for map
+                window.addEventListener('resize', () => {
+                    if (mapInstance) mapInstance.invalidateSize();
+                });
+
+                // Keyboard shortcut: toggle admin with `A`
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'a' || e.key === 'A') {
+                        const newRole = state.role === 'courier' ? 'admin' : 'courier';
+                        setRole(newRole);
+                    }
+                });
+
+                console.log('🚀 CourierGO v2.0 initialized');
+                console.log('💡 Натисніть A для переключення Адмін/Кур\'єр');
+            }
+
+            // Wait for DOM
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+
+        })();
+    </script>
+
+</body>
+</html>
